@@ -43,6 +43,18 @@ export async function sendMoneyNotice(n: MoneyNotice): Promise<void> {
             lines: [`${r.order.customerName} asked for ${formatPrice(r.requestedKobo)} back: ${REASON_LABELS[r.reason]}.`, r.respondBy ? `Please answer by ${formatDateTime(r.respondBy)}, or TownMart will decide.` : "Please answer soon."],
             path: `/dashboard/refunds/${r.id}`,
           });
+          // Written acknowledgement with a reference, as our complaints page promises (FCCPC: within 48 hours).
+          await tellCustomer(tx, r.order, {
+            type: "refund.received",
+            title: `We've got your request ${r.refundNumber}`,
+            lines: [
+              `Your request to ${shop} for ${formatPrice(r.requestedKobo)} back (${REASON_LABELS[r.reason]}) is with them. Your reference is ${r.refundNumber}.`,
+              `${shop} has ${r.respondBy ? `until ${formatDateTime(r.respondBy)}` : "48 hours"} to reply. If they don't, or you can't agree, TownMart steps in and decides within 2 working days.`,
+            ],
+            sms: `request ${r.refundNumber} for ${r.order.orderNumber} received. ${shop} has ${r.respondBy ? `until ${formatDateTime(r.respondBy)}` : "48 hours"} to reply, then TownMart decides.`,
+            link,
+            buttonLabel: link ? "See your request" : undefined,
+          });
           return;
         case "approved":
           await tellCustomer(tx, r.order, {

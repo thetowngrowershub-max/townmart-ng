@@ -30,16 +30,37 @@ const CATEGORY_ATTRIBUTES: Record<string, [string, boolean][]> = {
 
 const FAQ: { section: string; question: string; answer: string }[] = [
   { section: "Buying", question: "How do I know a seller is genuine?", answer: "<p>Every store is checked by TownMart before it can sell: we confirm the owner's identity, the business address and the bank account payouts go to. Reviews come only from customers who bought.</p>" },
-  { section: "Buying", question: "Can I pay on delivery?", answer: "<p>Some sellers accept payment on delivery for orders in their area. You'll see the option at checkout when every seller in your cart offers it.</p>" },
-  { section: "Buying", question: "Is my payment safe?", answer: "<p>Yes. You pay TownMart through Paystack or Flutterwave. We hold the money and pay the seller only after your order is delivered and the return window has passed.</p>" },
-  { section: "Delivery", question: "How much is delivery?", answer: "<p>Each seller's delivery fee depends on where you are and how heavy the parcel is. You see the full price, delivery included, before you pay.</p>" },
+  { section: "Buying", question: "Can I pay on delivery?", answer: "<p>Some merchants who deliver with their own riders accept cash on delivery. You'll see the option at checkout when every merchant in your cart offers it. Pay only the amount shown on your order.</p>" },
+  { section: "Buying", question: "Is my payment safe?", answer: "<p>Yes. You pay TownMart through Flutterwave. We hold the money and pay the merchant only after your order is delivered and the time to report a problem has passed.</p>" },
+  { section: "Delivery", question: "How much is delivery?", answer: "<p>Delivery is charged per kilometre of road distance from the shop to your delivery pin (currently ₦250 per km). You see the full price, delivery included, before you pay.</p>" },
   { section: "Delivery", question: "Can I collect my order?", answer: "<p>Many stores offer pickup. Choose it at checkout and the seller will tell you when it's ready.</p>" },
-  { section: "Refunds and returns", question: "How do I ask for a refund?", answer: '<p>Open the order from <a href="/account/orders">your orders</a> and choose <strong>Ask for a refund</strong>. The seller has 48 hours to reply; if they don\'t, or you can\'t agree, TownMart decides.</p>' },
-  { section: "Refunds and returns", question: "How long do refunds take?", answer: "<p>Once a refund is approved we send it straight away. Card refunds usually reach you in 3 to 10 working days; bank transfers are often faster.</p>" },
+  { section: "Refunds and returns", question: "How do I ask for a refund?", answer: '<p>Open the order from <a href="/account/orders">your orders</a> and choose <strong>Cancel, return or get help</strong>. The merchant has 48 hours to reply. If they don\'t, or you can\'t agree, TownMart steps in and decides within 2 working days. See our <a href="/legal/refunds">Refund &amp; Returns Policy</a>.</p>' },
+  { section: "Refunds and returns", question: "How long do refunds take?", answer: "<p>We send an approved refund within 48 hours, and always within 7 working days, back to the way you paid. Your bank may take a few more days to show it.</p>" },
+  { section: "Refunds and returns", question: "How do I make a complaint?", answer: '<p>For an order, use <strong>Cancel, return or get help</strong> on the order. For anything else, email or call our support team. We confirm your complaint within 48 hours and give you our full answer within 15 working days, usually much sooner. If you are still unhappy you can go to the FCCPC. See <a href="/legal/complaints">Complaints &amp; Disputes</a>.</p>' },
   { section: "Bookings", question: "Can I cancel a booking?", answer: "<p>Yes, from <a href=\"/account/bookings\">your bookings</a>. Cancel more than 24 hours before and you get a full refund; later than that, part of the price may be kept.</p>" },
   { section: "Selling", question: "How do I start selling?", answer: '<p>Go to <a href="/sell">Sell on TownMart</a>, tell us about your business and upload your documents. We usually review applications within two working days.</p>' },
   { section: "Selling", question: "When do I get paid?", answer: "<p>Earnings become available a few days after an order is completed. TownMart pays available balances to your verified bank account on a regular schedule, and you can ask for a payout at any time.</p>" },
 ];
+
+/**
+ * Answers and pages rewritten after they were first seeded (December 2026,
+ * for the FCCPC update). An existing site gets the new text only where the
+ * old seeded text is still there unchanged, so edits made in the admin
+ * console are kept. New questions are added if missing.
+ */
+const FAQ_REWRITES: { question: string; before: string }[] = [
+  { question: "Can I pay on delivery?", before: "<p>Some sellers accept payment on delivery for orders in their area. You'll see the option at checkout when every seller in your cart offers it.</p>" },
+  { question: "Is my payment safe?", before: "<p>Yes. You pay TownMart through Paystack or Flutterwave. We hold the money and pay the seller only after your order is delivered and the return window has passed.</p>" },
+  { question: "How much is delivery?", before: "<p>Each seller's delivery fee depends on where you are and how heavy the parcel is. You see the full price, delivery included, before you pay.</p>" },
+  { question: "How do I ask for a refund?", before: '<p>Open the order from <a href="/account/orders">your orders</a> and choose <strong>Ask for a refund</strong>. The seller has 48 hours to reply; if they don\'t, or you can\'t agree, TownMart decides.</p>' },
+  { question: "How long do refunds take?", before: "<p>Once a refund is approved we send it straight away. Card refunds usually reach you in 3 to 10 working days; bank transfers are often faster.</p>" },
+];
+const FAQ_ADDED = ["How do I make a complaint?"];
+
+const CONTACT_BEFORE = `<p>For help with an order or booking, start from <a href="/account/orders">your orders</a>: the seller sees your message straight away, and you can ask TownMart to step in.</p>
+<h2>Write to us</h2>
+<ul><li>Customer support: <a href="mailto:support@townmart.ng">support@townmart.ng</a></li><li>Sellers: <a href="mailto:sellers@townmart.ng">sellers@townmart.ng</a></li><li>Privacy and data requests: <a href="/legal/data-request">make a request</a></li></ul>
+<p>Our team works Monday to Saturday, 8am to 6pm (Lagos time).</p>`;
 
 const PAGES = [
   {
@@ -55,10 +76,10 @@ const PAGES = [
     slug: "contact",
     title: "Contact us",
     summary: "We usually reply within one working day.",
-    body: `<p>For help with an order or booking, start from <a href="/account/orders">your orders</a>: the seller sees your message straight away, and you can ask TownMart to step in.</p>
+    body: `<p>For help with an order or booking, start from <a href="/account/orders">your orders</a> and choose <strong>Cancel, return or get help</strong>: the merchant sees your message straight away, and TownMart steps in if you can't agree.</p>
 <h2>Write to us</h2>
-<ul><li>Customer support: <a href="mailto:support@townmart.ng">support@townmart.ng</a></li><li>Sellers: <a href="mailto:sellers@townmart.ng">sellers@townmart.ng</a></li><li>Privacy and data requests: <a href="/legal/data-request">make a request</a></li></ul>
-<p>Our team works Monday to Saturday, 8am to 6pm (Lagos time).</p>`,
+<ul><li>Customer support and complaints: <a href="mailto:support@townmart.ng">support@townmart.ng</a></li><li>Sellers: <a href="mailto:sellers@townmart.ng">sellers@townmart.ng</a></li><li>Privacy and data requests: <a href="/legal/data-request">make a request</a></li></ul>
+<p>Our team works Monday to Saturday, 8am to 6pm (Lagos time). We confirm every complaint within 48 hours and give you our full answer within 15 working days. See <a href="/legal/complaints">Complaints &amp; Disputes</a> for each step and how to take a complaint further.</p>`,
   },
 ];
 
@@ -87,10 +108,25 @@ export async function seedContent(prisma: PrismaClient) {
 
   if ((await prisma.faqEntry.count()) === 0) {
     await prisma.faqEntry.createMany({ data: FAQ.map((f, i) => ({ section: f.section, question: f.question, answerHtml: sanitizeCmsHtml(f.answer), sortOrder: i })) });
+  } else {
+    for (const r of FAQ_REWRITES) {
+      const f = FAQ.find((x) => x.question === r.question)!;
+      await prisma.faqEntry.updateMany({ where: { question: r.question, answerHtml: sanitizeCmsHtml(r.before) }, data: { answerHtml: sanitizeCmsHtml(f.answer) } });
+    }
+    for (const q of FAQ_ADDED) {
+      if (await prisma.faqEntry.findFirst({ where: { question: q } })) continue;
+      const i = FAQ.findIndex((x) => x.question === q);
+      const f = FAQ[i]!;
+      const prev = FAQ[i - 1];
+      const after = prev ? await prisma.faqEntry.findFirst({ where: { question: prev.question }, select: { sortOrder: true } }) : null;
+      await prisma.faqEntry.create({ data: { section: f.section, question: q, answerHtml: sanitizeCmsHtml(f.answer), sortOrder: after ? after.sortOrder : i } });
+    }
   }
   for (const p of PAGES) {
     await prisma.cmsPage.upsert({ where: { slug: p.slug }, update: {}, create: { slug: p.slug, title: p.title, summary: p.summary, bodyHtml: sanitizeCmsHtml(p.body) } });
   }
+  const contact = PAGES.find((p) => p.slug === "contact")!;
+  await prisma.cmsPage.updateMany({ where: { slug: "contact", bodyHtml: sanitizeCmsHtml(CONTACT_BEFORE) }, data: { bodyHtml: sanitizeCmsHtml(contact.body) } });
   console.log(`✓ ${ATTRIBUTES.length} attributes, keyword list, ${FAQ.length} help answers, about and contact pages`);
 }
 

@@ -1,20 +1,30 @@
 import type { LawfulBasis, PrismaClient } from "@prisma/client";
 import { RETENTION_DEFAULTS, RETENTION_KEYS } from "../lib/compliance/retention";
-import { INITIAL_LEGAL_VERSION, LEGAL_TEMPLATES, templateHtml } from "./legal-templates";
+import { INITIAL_LEGAL_VERSION, LEGAL_TEMPLATES, LEGAL_VERSIONS, templateHtml, templateVersion } from "./legal-templates";
 
 /**
- * Compliance starting points: the first version of every legal page, the
+ * Compliance starting points: the seeded version of every legal page, the
  * retention periods, and a record of processing activities and processors
  * to review and complete in the compliance centre. Only adds what is
  * missing; edits made in the console are never overwritten.
  */
 export async function seedCompliance(prisma: PrismaClient) {
-  const effectiveAt = new Date("2026-10-01T00:00:00+01:00");
+  const skipped: string[] = [];
   for (const t of LEGAL_TEMPLATES) {
+    const version = templateVersion(t);
+    const v = LEGAL_VERSIONS[version];
+    if (!v) throw new Error(`Legal template ${t.slug} has unknown version ${version}`);
+    const { effectiveAt, changeNote } = v;
+    // A page someone has republished from the compliance centre is theirs:
+    // a newer seeded text would silently replace their edits, so leave it.
+    if (version !== INITIAL_LEGAL_VERSION && (await prisma.legalDocument.count({ where: { slug: t.slug, publishedBy: { not: null } } })) > 0) {
+      if ((await prisma.legalDocument.count({ where: { slug: t.slug, version } })) === 0) skipped.push(t.slug);
+      continue;
+    }
     await prisma.legalDocument.upsert({
-      where: { slug_version: { slug: t.slug, version: INITIAL_LEGAL_VERSION } },
+      where: { slug_version: { slug: t.slug, version } },
       update: {},
-      create: { slug: t.slug, version: INITIAL_LEGAL_VERSION, title: t.title, summary: t.summary, bodyHtml: templateHtml(t), effectiveAt, isTemplate: true },
+      create: { slug: t.slug, version, title: t.title, summary: t.summary, bodyHtml: templateHtml(t), effectiveAt, changeNote, isTemplate: true },
     });
   }
 
@@ -41,6 +51,7 @@ export async function seedCompliance(prisma: PrismaClient) {
       },
     });
   }
+  if (skipped.length) console.log(`• not updated, edited in the compliance centre (copy the new text in by hand): ${skipped.join(", ")}`);
   console.log(`✓ ${LEGAL_TEMPLATES.length} legal pages, retention periods, RoPA and processors`);
 }
 

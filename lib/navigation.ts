@@ -119,6 +119,7 @@ export const footerLinks: { heading: string; links: { href: string; label: strin
       { href: "/legal/privacy", label: "Privacy Policy" },
       { href: "/legal/cookies", label: "Cookie Policy" },
       { href: "/legal/refunds", label: "Refund & Returns" },
+      { href: "/legal/complaints", label: "Complaints & Disputes" },
       { href: "/legal/shipping", label: "Shipping & Delivery" },
       { href: "/legal/promotions", label: "Promotions & Coupons" },
     ],
