@@ -14,7 +14,11 @@ export async function seedCompliance(prisma: PrismaClient) {
     const version = templateVersion(t);
     const v = LEGAL_VERSIONS[version];
     if (!v) throw new Error(`Legal template ${t.slug} has unknown version ${version}`);
-    const { effectiveAt, changeNote } = v;
+    const { changeNote } = v;
+    // On a new site the seeded text is the first version, so it is in force
+    // from the start rather than waiting for its update date.
+    const isFirst = (await prisma.legalDocument.count({ where: { slug: t.slug } })) === 0;
+    const effectiveAt = isFirst ? LEGAL_VERSIONS[INITIAL_LEGAL_VERSION]!.effectiveAt : v.effectiveAt;
     // A page someone has republished from the compliance centre is theirs:
     // a newer seeded text would silently replace their edits, so leave it.
     if (version !== INITIAL_LEGAL_VERSION && (await prisma.legalDocument.count({ where: { slug: t.slug, publishedBy: { not: null } } })) > 0) {
