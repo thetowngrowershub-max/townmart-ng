@@ -75,12 +75,12 @@ In `.env`, set at least:
 | `AUTH_SECRET`, `DATA_ENCRYPTION_KEY`, `DATA_HASH_KEY` | each `openssl rand -base64 32` |
 | `POSTGRES_PASSWORD`, `TOWNMART_MIGRATOR_PASSWORD`, `TOWNMART_APP_PASSWORD`, `TOWNMART_READONLY_PASSWORD`, `REDIS_PASSWORD` | each `openssl rand -base64 24 \| tr -d '/+='` |
 | `PAYMENT_PROVIDER`, `PAYSTACK_SECRET_KEY` (and Flutterwave keys if used) | live keys from the provider dashboards |
-| `BANK_VERIFIER` | `paystack` |
+| `BANK_VERIFIER` | `flutterwave` (seller and rider payouts by Flutterwave transfer, using `FLUTTERWAVE_SECRET_KEY`) or `paystack`. Turn on Transfers in the Flutterwave dashboard, keep an NGN balance there, and point its webhook at `/api/webhooks/flutterwave` (the same one payments use) so transfer results come back. Accounts saved under another provider must be saved again before they can be paid |
 | `SMS_PROVIDER`, `TERMII_API_KEY`, `TERMII_SENDER_ID`, `TERMII_BASE_URL` | `termii`, the approved sender ID, and the Base URL from the Termii dashboard. `TERMII_CHANNEL` stays `dnd` once Termii has enabled the DND route. Check both with **Admin → System health → Send test text** |
 | `EMAIL_PROVIDER`, `RESEND_API_KEY`, `EMAIL_FROM` | `resend`, the key, and an address on a domain verified in Resend (SPF, DKIM, DMARC) |
 | `TURNSTILE_SECRET_KEY`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | from Cloudflare Turnstile |
 | `S3_*` | your storage endpoint, keys and buckets; `S3_PUBLIC_BASE_URL` is the public bucket's URL |
-| `SEED_ADMIN_PASSWORD`, `SEED_SUPER_ADMIN_PASSWORD` | strong passwords for the first staff accounts; change them after signing in |
+| `SEED_SUPER_ADMIN_EMAIL`, `SEED_SUPER_ADMIN_PASSWORD` | your own email and a strong password (12+ characters) for the first super admin. There are no shared staff logins on a deployed site. Remove the password after the first deploy |
 | `IMAGE_TAG` | a release name, e.g. the git commit (`git rev-parse --short HEAD`) |
 
 The app refuses to start in production with development drivers (local storage, console SMS, fake payments or bank checks), or without the keys those drivers need.
@@ -113,14 +113,14 @@ export COMPOSE_FILE=docker-compose.prod.yml
 docker compose --profile tools build
 docker compose up -d --wait postgres redis pgbouncer
 docker compose run --rm migrate                 # apply migrations
-docker compose run --rm migrate pnpm db:seed    # reference data and staff accounts, first time only
+docker compose run --rm migrate pnpm db:seed    # reference data, first time only
 docker compose up -d --wait web worker caddy backup
 ```
 
 Then check:
 
 1. `https://townmart.ng/api/health` answers `{"status":"ok",…}` and the home page loads with a padlock.
-2. Sign in as `superadmin@townmart.local` with `SEED_SUPER_ADMIN_PASSWORD`, change the password, and turn on two-step sign-in.
+2. Sign in with `SEED_SUPER_ADMIN_EMAIL` and its password, and turn on two-step sign-in: the admin console stays closed until you do. Give staff their own accounts and roles from the console.
 3. `/admin/system` shows a backup and its time. After the first drill (or run one now, below) it shows the restore drill too.
 4. Make a ₦100 test purchase with a real card against your own test store, and refund it from the seller dashboard.
 5. Fill in the company details on `/admin/compliance/retention` and the processors on `/admin/compliance`, and publish the lawyer-reviewed legal texts.
@@ -182,13 +182,42 @@ The app also runs on a managed Node host with managed Postgres and Redis:
 - Run `pnpm worker` as a separate always-on process (a background worker or a small VM) for a live site. Without one, set `JOBS_INLINE=true` (below).
 - Backups then come from the provider's PITR. Still run `scripts/db/backup.sh` and `verify-restore.sh` from a scheduled job elsewhere, so you have a copy outside the provider and proof that it restores.
 
+### Vercel live site
+
+The live site is a **second Vercel project** on the same repository, with its own Neon database, Upstash Redis, R2 buckets and secrets, and `TOWNMART_TEST_MODE` not set. Nothing is shared with the test site except the email, SMS and maps accounts.
+
+What changes without test mode:
+
+- **Only production builds run.** `scripts/vercel/prepare.ts` stops a preview build, so a work-in-progress branch never migrates the live database. Set the project's Ignored Build Step to "Only build production" so previews skip quietly instead of failing.
+- **The seed runs as production:** reference data only, no demo shops, orders or accounts, and no test inbox. The first super admin comes from `SEED_SUPER_ADMIN_EMAIL` and `SEED_SUPER_ADMIN_PASSWORD` (12+ characters); the build fails until both are set. The plain admin account is created only if `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` are set too. An existing account with that email keeps its password and is only given the role (once its email is confirmed), so remove the passwords from Vercel after the first deploy.
+- **Real providers are required.** The pretend drivers are refused, and so are payment test keys (`FLWSECK_TEST-…`, `sk_test_…`). `DATA_ENCRYPTION_KEY` and `DATA_HASH_KEY` must be set: 32 bytes, base64 or 64 hex characters. Keep a copy somewhere safe, because encrypted phone numbers and addresses can't be read without the first, and lookups break without the second. Turnstile fails closed without `TURNSTILE_SECRET_KEY`.
+- **Scheduled jobs need a clock.** Jobs still run inline (no worker), but page views alone are not reliable. Set `CRON_SECRET` (24+ characters) and have a scheduler call `GET /api/jobs/tick` every minute with `Authorization: Bearer <CRON_SECRET>`: cron-job.org works on any Vercel plan, and Vercel Cron sends that header by itself on Pro. Each call starts at most one pass a minute.
+- **Setup report.** `/api/health` shows no details on a live site. Set `HEALTH_KEY` (24+ characters) and open `/api/health?key=<HEALTH_KEY>` to see the same report as on the test site (settings, database, Redis, payments, SMS, email and recent page errors, never secrets).
+- **Before opening.** `PRELAUNCH_PASSWORD` puts a password page in front of every page (API routes and webhooks still work), so partners can set up shops before the public sees the site. Remove it to open.
+
+Extra environment variables, on top of the test site's table below (without `TOWNMART_TEST_MODE`, `TEST_SITE_PASSWORD` and `LIVE_PAYMENT_TESTERS`):
+
+| Variable | Value |
+|---|---|
+| `APP_URL` | the live address, e.g. `https://townmart.com.ng` |
+| `DATA_ENCRYPTION_KEY`, `DATA_HASH_KEY` | two different random 32-byte keys |
+| `SEED_SUPER_ADMIN_EMAIL`, `SEED_SUPER_ADMIN_PASSWORD` | the first super admin |
+| `S3_PUBLIC_BUCKET`, `S3_PRIVATE_BUCKET` | the live site's own buckets |
+| `CRON_SECRET`, `HEALTH_KEY` | random strings, 24+ characters |
+| `PRELAUNCH_PASSWORD` | optional, until launch |
+| `PAYMENT_PROVIDER`, `FLUTTERWAVE_SECRET_KEY`, `FLUTTERWAVE_WEBHOOK_HASH` | `flutterwave` and the live v3 keys; the webhook URL is `https://<live site>/api/webhooks/flutterwave` |
+| `BANK_VERIFIER`, `PAYSTACK_SECRET_KEY` | the payout bank check (see `lib/payments/banks.ts`) |
+| `SMS_PROVIDER`, `TERMII_*`, `EMAIL_PROVIDER`, `RESEND_API_KEY`, `EMAIL_FROM` | as in section 4 |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | the live hostname added in Turnstile |
+| `GOOGLE_MAPS_API_KEY` | road distances for delivery fees |
+
 ### Vercel test site
 
 A staging site people can click through, with no real money, emails or SMS. Vercel builds with `pnpm vercel-build`, which runs `scripts/vercel/prepare.ts` and then `next build`:
 
 1. **Database roles.** With Vercel's Neon integration (`DATABASE_URL` is the owner's pooled connection, `DATABASE_URL_UNPOOLED` its direct one), the build creates `townmart_migrator`, `townmart_app` and `townmart_readonly` and a separate `townmart` database, like `roles.sql`. Their passwords are derived from `AUTH_SECRET`, and at runtime the app connects through the pooler as `townmart_app`, so row-level security still applies (`lib/platform.ts`). Set `DATABASE_ROLES=manual` to give `DATABASE_URL` and `MIGRATE_DATABASE_URL` yourself instead.
 2. **Migrations** (`prisma migrate deploy`) as `townmart_migrator`.
-3. **Seed.** Reference data always; the demo shops, orders and accounts on a test-mode site. The seed is idempotent.
+3. **Seed.** Reference data always. The demo shops, orders and accounts only with `SEED_DEMO_DATA=true`; otherwise any demo accounts already in the database are suspended and signed out, and their shops hidden (`prisma/seed-accounts.ts`; nothing is deleted, and an admin can restore one from the console). If `SEED_SUPER_ADMIN_EMAIL` names an account that already exists, that account is made super admin once it has confirmed its email; with `SEED_SUPER_ADMIN_PASSWORD` too, a new account is created if there isn't one. The seed is idempotent.
 
 **Background jobs.** On Vercel (`VERCEL=1`), `JOBS_INLINE` defaults to true: each queued job runs in the same function straight after the response, with the worker's handlers (`lib/jobs/inline.ts`). Scheduled jobs (unpaid orders expiring, refunds, escrow, payouts, retention) run when people use the site: a page view asks `/api/jobs/tick` at most once a minute, and each job keeps its own interval from its cron pattern (every N minutes, hourly, or daily). With no visitors, nothing runs. A live site should run the worker instead.
 
@@ -196,8 +225,8 @@ A staging site people can click through, with no real money, emails or SMS. Verc
 
 - a banner on every page says no real money moves, and robots are told not to index anything;
 - payments use the pretend payment page and bank checks are faked, unless real providers are set;
-- emails and SMS go to the test inbox at `/test-inbox` (anyone on the site can read it, so testers should use made-up details);
-- `/auth/demo` signs in as any seeded demo account (admin, super admin, the six sellers, the demo shopper) without a password;
+- emails and SMS go to the test inbox at `/test-inbox` (anyone on the site can read it, so testers should use made-up details). Once both `EMAIL_PROVIDER` and `SMS_PROVIDER` really send, the test inbox closes;
+- there is no passwordless or shared sign-in: testers make their own accounts, and admins (including the owner, via `SEED_SUPER_ADMIN_EMAIL`) must turn on two-step sign-in like on the live site;
 - Turnstile is skipped if it isn't configured, and `DATA_ENCRYPTION_KEY` and `DATA_HASH_KEY` are derived from `AUTH_SECRET` if not set.
 
 Never set it on the live site.
@@ -207,7 +236,8 @@ Never set it on the live site.
 | Variable | Value |
 |---|---|
 | `TOWNMART_TEST_MODE` | `true` |
-| `TEST_SITE_PASSWORD` | a password for your testers. Every page asks for it first. Set it before turning on real email or SMS, because anyone on the test site can sign in as the demo admin |
+| `TEST_SITE_PASSWORD` | a password for your testers. Every page asks for it first, so strangers can't use the test site's real email and SMS credit |
+| `SEED_SUPER_ADMIN_EMAIL` | your own account's email. Sign up and confirm it first; the next deploy makes it super admin |
 | `AUTH_SECRET` | 32 or more random characters |
 | `DATABASE_URL`, `DATABASE_URL_UNPOOLED` | set by the Neon integration (leave its prefix empty) |
 | `REDIS_URL` (or `KV_URL`) | set by the Redis integration (Upstash) |

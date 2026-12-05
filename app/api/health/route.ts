@@ -1,10 +1,12 @@
-import { NextResponse } from "next/server";
+import { timingSafeEqual } from "node:crypto";
+import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { isTestMode } from "@/lib/platform";
 import { checkGoogleRoutes } from "@/lib/geo/routes";
 import { paymentsStatus } from "@/lib/payments";
+import { transferProvider } from "@/lib/payments/transfers";
 import { redis } from "@/lib/redis";
 import { channelLog } from "@/lib/notifications/delivery-log";
 import { emailStatus, smsStatus } from "@/lib/notifications/status";
@@ -30,11 +32,25 @@ const reason = (c: PromiseSettledResult<unknown>) =>
     : undefined;
 
 /**
- * Liveness/readiness probe for Docker and the reverse proxy. Reveals no details,
- * except on a test-mode site, where it names what failed so setup problems can
- * be read without server logs.
+ * Whether ?key= matches HEALTH_KEY. Read straight from process.env, so a live
+ * site whose settings don't validate can still show what's wrong.
  */
-export async function GET() {
+function detailsKeyMatches(req: NextRequest): boolean {
+  const want = process.env.HEALTH_KEY?.trim();
+  const got = req.nextUrl.searchParams.get("key");
+  if (!want || want.length < 24 || !got) return false;
+  const a = Buffer.from(got);
+  const b = Buffer.from(want);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/**
+ * Liveness/readiness probe for Docker and the reverse proxy. Reveals no details,
+ * except on a test-mode site, or with ?key=<HEALTH_KEY> on a live one, where it
+ * names what failed (never a secret) so setup problems can be read without
+ * server logs.
+ */
+export async function GET(req: NextRequest) {
   const checks = await Promise.allSettled([
     Promise.resolve().then(() => env()),
     within(prisma.$queryRaw`SELECT 1`, "database"),
@@ -52,8 +68,9 @@ export async function GET() {
       status: ok ? "ok" : "degraded",
       db: db.status === "fulfilled",
       redis: cache.status === "fulfilled",
-      ...(isTestMode()
+      ...(isTestMode() || detailsKeyMatches(req)
         ? {
+            mode: isTestMode() ? "test" : "live",
             settings: settings.status === "fulfilled",
             errors: {
               settings: reason(settings),
@@ -71,6 +88,17 @@ export async function GET() {
                     (p) => ({ ...p, error: p.error && scrub(p.error) }),
                     (e: unknown) => ({ ok: false, error: scrub(e instanceof Error ? e.message : String(e)) }),
                   )
+                : undefined,
+            payouts:
+              settings.status === "fulfilled"
+                ? (() => {
+                    try {
+                      const t = transferProvider();
+                      return { provider: t.name, simulated: t.simulated };
+                    } catch (e) {
+                      return { provider: null, simulated: true, error: scrub(e instanceof Error ? e.message : String(e)) };
+                    }
+                  })()
                 : undefined,
             messages:
               settings.status === "fulfilled"
