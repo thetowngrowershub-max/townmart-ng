@@ -9,6 +9,7 @@ export const LEGAL_SLUGS = [
   "cookies",
   "terms",
   "refunds",
+  "complaints",
   "shipping",
   "promotions",
   "seller-agreement",

@@ -111,7 +111,8 @@ export default async function OrderHelp({ params, searchParams }: { params: Prom
 
       <Alert variant="info">
         See our{" "}
-        <Link href="/legal/refunds">Refund Policy</Link> for what can be returned and when.
+        <Link href="/legal/refunds">Refund Policy</Link> for what can be returned and when, and{" "}
+        <Link href="/legal/complaints">Complaints &amp; Disputes</Link> for how long each step takes and how to take it further.
       </Alert>
     </main>
   );
